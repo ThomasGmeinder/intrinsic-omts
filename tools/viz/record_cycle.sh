@@ -19,7 +19,7 @@
 # rmw_zenoh_cpp, connected to the solution's Zenoh router), then records the
 # RViz view with ffmpeg while tools/benchmark/capture_run.sh runs the cycle.
 #
-# Usage: record_cycle.sh [output.mp4] [cycles] [config]
+# Usage: [TIMELAPSE=5] record_cycle.sh [output.mp4] [cycles] [config]
 # Needs: ros-jazzy-rviz2, ros-jazzy-rmw-zenoh-cpp, xvfb, ffmpeg, and the
 # resource_retriever_interfaces package built for Jazzy (see README.md);
 # point RRI_PREFIX at its install prefix.
@@ -63,3 +63,9 @@ sleep 3
 kill -INT "${ff}"; wait "${ff}" 2>/dev/null
 kill "${rviz}" "${relay}" 2>/dev/null
 ls -la "${OUT}"
+# Optional time-lapse next to the real-time recording (docs/omts.gif is one).
+if [[ "${TIMELAPSE:-0}" -gt 1 ]]; then
+  ffmpeg -loglevel error -y -i "${OUT}" -vf "setpts=PTS/${TIMELAPSE},fps=30" -an \
+    -c:v libx264 -crf 22 -pix_fmt yuv420p "${OUT%.mp4}_${TIMELAPSE}x.mp4"
+  ls -la "${OUT%.mp4}_${TIMELAPSE}x.mp4"
+fi

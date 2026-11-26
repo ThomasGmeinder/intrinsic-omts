@@ -9,7 +9,10 @@ tools/viz/record_cycle.sh /tmp/omts_cycle.mp4
 ```
 
 `docs/omts_cycle_amd_workstation.mp4` is such a recording (blind grid pick,
-one cycle, 134 s, Ryzen AI Max+ PRO 395 workstation).
+one cycle in real time, Ryzen AI Max+ PRO 395 workstation), and
+`docs/omts_cycle_amd_workstation_5x.mp4` is its 5x time-lapse. The camera
+angle is the one of `configs/omts/omts.rviz`, pulled back to keep the raised
+arm in view.
 
 ## Why the marker relay
 
@@ -22,13 +25,19 @@ with `file://` meshes, locks them to their TF frames, and applies the Y-up
 rotation. It needs `resource_retriever_interfaces` built for Jazzy (plain
 CMake build of that package from `ros2/resource_retriever_service`).
 
-## Known limitation
+## Mesh fix-ups
 
-**The hand is not rendered correctly.** Robot motion, the cell, the CNC
-enclosure and the workpiece are right, but the gripper and the wrist camera
-are drawn detached from the flange (visible in the first frames of the
-recording). The uniform Y-up correction evidently does not fit those meshes;
-their marker poses need a per-mesh look.
+`glb_fixups.py` rewrites each fetched mesh so that Jazzy's RViz draws it
+correctly: embedded textures are replaced by their average colour (they render
+almost black otherwise), and every triangle is added a second time with
+reversed winding and negated normals (the wrist links, gripper and wrist camera
+are otherwise drawn as hollow shells, because their front faces get culled).
+
+## Time-lapse
+
+`TIMELAPSE=5 tools/viz/record_cycle.sh out.mp4` also writes `out_5x.mp4`.
+The simulation itself runs at real-time factor 1.0, so a faster video is a
+time-lapse of the same motion, as is `docs/omts.gif`.
 
 If the scene stays empty, restart the bridge pod
 (`kubectl delete pod -n app-resources rs-flowstate-ros-bridge-0`); it only

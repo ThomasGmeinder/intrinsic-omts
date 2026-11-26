@@ -19,12 +19,15 @@ The Flowstate ROS bridge publishes markers whose meshes use the
 through the GetResource service, stores it as a .glb file, and republishes the
 markers on /workcell_markers_local with file:// mesh resources.
 """
-import os, re, sys
+import os, re, sys, time
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy, HistoryPolicy
 from visualization_msgs.msg import MarkerArray
 from resource_retriever_interfaces.srv import GetResource
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from glb_fixups import fix_glb  # noqa: E402
 
 MESH_DIR = os.environ.get("OMTS_VIZ_MESH_DIR", "/tmp/omts_viz/meshes")
 URI = re.compile(r"^service://(/[^:]+):(.*)$")
@@ -40,10 +43,12 @@ class Relay(Node):
     self.sub = self.create_subscription(MarkerArray, "/workcell_markers", self.on_markers, qos)
     self.clients_by_service = {}
     self.pending = {}  # uri -> future
+    self.pending_since = {}
     self.files = {}    # uri -> file:// uri
     self.markers = {}
     self.dirty = False
     self.resolved_at_publish = -1
+    self.last_logged = None
     self.create_timer(0.5, self.flush)
 
   def fetch(self, uri):
@@ -58,7 +63,8 @@ class Relay(Node):
     if os.path.exists(target) and os.path.getsize(target) > 0:
       self.files[uri] = "file://" + target
       return
-    if uri in self.pending:
+    # A request sent while the bridge restarts is never answered; retry.
+    if uri in self.pending and time.monotonic() - self.pending_since.get(uri, 0.0) < 15.0:
       return
     client = self.clients_by_service.get(service)
     if client is None:
@@ -67,6 +73,7 @@ class Relay(Node):
       return
     future = client.call_async(GetResource.Request(path=path))
     self.pending[uri] = future
+    self.pending_since[uri] = time.monotonic()
 
     def done(fut, uri=uri, target=target):
       self.pending.pop(uri, None)
@@ -75,7 +82,7 @@ class Relay(Node):
         self.get_logger().warning(f"fetch failed for {uri}: {getattr(res, 'status_code', None)} {getattr(res, 'error_reason', '')}")
         return
       with open(target, "wb") as f:
-        f.write(bytes(res.body))
+        f.write(fix_glb(bytes(res.body)))
       self.files[uri] = "file://" + target
       self.get_logger().info(f"mesh {os.path.basename(target)} {len(res.body)} bytes")
 
@@ -121,9 +128,12 @@ class Relay(Node):
         marker.mesh_resource = self.files[uri]
       out.markers.append(marker)
     self.pub.publish(out)
-    self.dirty = False
+    # Stay dirty while meshes are missing so the timer keeps retrying.
+    self.dirty = len(out.markers) < len(self.markers)
     self.resolved_at_publish = len(self.files)
-    self.get_logger().info(f"published {len(out.markers)} of {len(self.markers)} markers")
+    if (len(out.markers), len(self.markers)) != self.last_logged:
+      self.last_logged = (len(out.markers), len(self.markers))
+      self.get_logger().info(f"published {len(out.markers)} of {len(self.markers)} markers")
 
 
 def main():
