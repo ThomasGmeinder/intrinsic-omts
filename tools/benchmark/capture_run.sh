@@ -27,7 +27,7 @@
 set -u
 CYCLES=${1:-3}; CONFIG=${2:-configs/omts/app_config_grid.yaml}
 RUNS_DIR=${RUNS_DIR:-/mnt/models/opt/runs}; OMTS_DIR=${OMTS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}
-CORE_OVERRIDE=${CORE_OVERRIDE-/mnt/models/opt/src/intrinsic-core-20261022}
+CORE_OVERRIDE=${CORE_OVERRIDE-$HOME/GitHub/intrinsic-core}
 OVERRIDE=${CORE_OVERRIDE:+--override_module=intrinsic-core=$CORE_OVERRIDE}
 RUN=$RUNS_DIR/$(date +%Y%m%d-%H%M%S)_$(basename "$CONFIG" .yaml)_${CYCLES}c; mkdir -p "$RUN"
 export KUBECONFIG=${KUBECONFIG:-$HOME/.kube/config} PATH=$HOME/.local/bin:$PATH
