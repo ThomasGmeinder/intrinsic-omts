@@ -344,6 +344,7 @@ py_test(
     deps = [
         "//src:omts_app",
         "//src/core:config",
+        "//src/core:infeed",
         "//src/core:types",
         "//src/hardware:grasp_planners",
         "//src/hardware:grasping",
