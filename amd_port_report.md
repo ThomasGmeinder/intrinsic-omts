@@ -7,7 +7,7 @@ Their port to AMD graphics processors (GPUs) is in the branch
 at the root of that repository.
 
 This branch holds what was added here to run, measure and show the demo on an
-AMD workstation: 19 files, 12 of them new and 7 changed. The default
+AMD workstation: 21 files, 12 of them new and 9 changed. The default
 configuration `configs/omts/app_config.yaml` is unchanged.
 
 **Every file name in this report is a link.** It opens the history of that
@@ -32,6 +32,7 @@ and one that records it on a machine without a display.
 | Measurement | [`capture_run.sh`][`tools/benchmark/capture_run.sh`] | Resets the scene, runs a number of cycles and records once a second the GPU load, power and memory (read with AMD's `amd-smi`), the host's processor load and memory, and the usage of each pod. Writes a summary table. |
 | Recording | [`record_cycle.sh`][`tools/viz/record_cycle.sh`], [`marker_relay.py`][`tools/viz/marker_relay.py`], [`glb_fixups.py`][`tools/viz/glb_fixups.py`], [`omts.rviz`][`tools/viz/omts.rviz`], [`README.md`][`tools/viz/README.md`] | `record_cycle.sh` records a cycle of a deployed simulation into an MP4 on a machine without a display. A relay makes the workcell meshes displayable in RViz, the ROS visualizer, on ROS 2 Jazzy. |
 | Recordings | [`omts_cycle_amd_workstation.mp4`][`docs/omts_cycle_amd_workstation.mp4`], [`..._5x.mp4`][`docs/omts_cycle_amd_workstation_5x.mp4`], [`omts_vision_cycle_amd_igpu.mp4`][`docs/omts_vision_cycle_amd_igpu.mp4`], [`..._5x.mp4`][`docs/omts_vision_cycle_amd_igpu_5x.mp4`] | One cycle in grid mode and one vision-guided cycle with the pose estimation on the AMD GPU, each in real time and as a 5x time-lapse. |
+| Choice of the GPU vendor | [`.bazelrc`], [`README.md`] | The named setting `--config=amd`, which sets Intrinsic Core's build flag `gpu_backend` to `hip`. The build and run steps of the README are worded for both GPU vendors, say what an AMD GPU needs in addition, and name the recording script. |
 | Housekeeping | [`.gitignore`], [`amd_port_report.md`] | Ignores `__pycache__/`. This report. |
 
 ## Where to start reading
@@ -66,8 +67,17 @@ and one that records it on a machine without a display.
 - One vision-guided cycle and one cycle in grid mode ran to the end in
   simulation on 26 November 2026, in 147 s and about 133 s. The recordings
   show them.
+- `--config=amd` sets the flag: a Bazel query of
+  `@intrinsic-core//bazel:gpu_backend` gives `cuda` without the setting and
+  `hip` with it (15 December 2026).
 
 Not checked:
+
+- The steps of the README as they are worded now. No build, deployment or
+  cycle was run by hand with `--config=amd`; the install script passes the
+  flag itself. Nothing was run on an NVIDIA GPU.
+- A cycle with the gripper offset on the AMD GPU. The recorded cycles of
+  26 November 2026 ran before Intrinsic Core's branch got it.
 
 - The new pick branch, the frame task fed from the world model and the empty
   camera name have no unit test. They ran in the recorded grid cycle.
@@ -109,6 +119,11 @@ tools/viz/record_cycle.sh omts_cycle.mp4
 - `MODULE.bazel` pins the upstream Intrinsic Core release 20261022.0. A build
   for the AMD GPU therefore needs `--override_module=intrinsic-core=` with a
   checkout of Intrinsic Core's branch `AMD_acceleration`.
+- `--override_module` bypasses the patch that `MODULE.bazel` applies to the
+  pinned Intrinsic Core, `bazel/patches/robotiq_hande_finger_offset.patch`
+  (5 mm offset of each gripper finger). Intrinsic Core's branch
+  `AMD_acceleration` carries the same change in its gripper model since
+  15 December 2026. When the patch file changes, that model has to follow.
 - Grid mode picks one workpiece at the pre-grasp frame of the scene and trusts
   the world model. `capture_run.sh` resets the scene before each run for this
   reason.
@@ -118,7 +133,9 @@ tools/viz/record_cycle.sh omts_cycle.mp4
 - `capture_run.sh` reads the GPU figures with `amd-smi` and leaves them out
   on a machine without it.
 
+[`.bazelrc`]: /../../commits/AMD_acceleration/.bazelrc
 [`.gitignore`]: /../../commits/AMD_acceleration/.gitignore
+[`README.md`]: /../../commits/AMD_acceleration/README.md
 [`amd_port_report.md`]: /../../commits/AMD_acceleration/amd_port_report.md
 [`configs/omts/app_config_grid.yaml`]: /../../commits/AMD_acceleration/configs/omts/app_config_grid.yaml
 [`docs/omts_cycle_amd_workstation.mp4`]: /../../commits/AMD_acceleration/docs/omts_cycle_amd_workstation.mp4

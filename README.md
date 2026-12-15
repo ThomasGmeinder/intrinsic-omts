@@ -114,8 +114,10 @@ OMTS adheres to clean separation of concerns:
 #### Hardware requirements
 
 - **CPU**: x86-64 architecture (ARM architectures are currently unsupported).
-- **GPU**: Integrated graphics minimum (dedicated NVIDIA RTX 3060/4060+ strongly
-  recommended for ML/vision workloads).
+- **GPU**: Integrated graphics minimum. For ML/vision workloads use an NVIDIA
+  GPU (dedicated RTX 3060/4060+ strongly recommended) or an AMD GPU (so far
+  run only on the integrated Radeon 8060S of a Ryzen AI Max+ PRO 395); see
+  [GPU vendor](#gpu-vendor-nvidia-or-amd).
 - **RAM**: 32 GiB DDR4/DDR5 minimum (64 GiB recommended). Note: Build times may
   be impacted if attempting to compile changes at minimum specs while having a
   solution actively running.
@@ -148,16 +150,61 @@ from GitHub Releases (configured in [`MODULE.bazel`](MODULE.bazel)):
 
 ### 4. Build and run instructions
 
-#### 4.1. Build and install NVIDIA Pose Estimator model `DataAssets` (one-time per cluster)
+#### GPU vendor: NVIDIA or AMD
+
+The GPU work of the solution, pose estimation and the simulator's camera
+rendering, is done by services of Intrinsic Core that are built for one GPU
+vendor. The steps below are the same for both vendors. Without further flags
+they build for an NVIDIA GPU (CUDA and TensorRT). For an AMD GPU (HIP and
+MIGraphX, AMD's counterparts of CUDA and TensorRT), add two flags to every
+`bazel fetch`, `bazel build` and `bazel run` command of this section, before
+the `--` where there is one:
+
+```bash
+--config=amd --override_module=intrinsic-core="${HOME}/GitHub/intrinsic-core"
+```
+
+For example, the deployment in simulation of §4.2 becomes:
+
+```bash
+bazel run //:omts_solution -c opt \
+  --config=amd --override_module=intrinsic-core="${HOME}/GitHub/intrinsic-core" -- \
+  --address=localhost:17080 \
+  --operation_mode=sim
+```
+
+- `--config=amd` is defined in [`.bazelrc`](.bazelrc) and sets Intrinsic Core's
+  build flag `gpu_backend` to `hip`. The same targets then yield the AMD
+  variants of the pose estimator and the simulator, which request the GPU as
+  `amd.com/gpu` instead of `nvidia.com/gpu`.
+- `--override_module` is needed because that flag exists only in the
+  `AMD_acceleration` branch of Intrinsic Core, not in the release pinned in
+  [`MODULE.bazel`](MODULE.bazel). Point it at a checkout of that branch with
+  Git LFS pulled. The override also bypasses the patch that `MODULE.bazel`
+  applies to the pinned release
+  ([`robotiq_hande_finger_offset.patch`](bazel/patches/robotiq_hande_finger_offset.patch));
+  that branch contains the same change, so both builds use the same gripper
+  model.
+- The AMD build needs ROCm 10.2 (AMD's GPU software) on the build machine and,
+  on the cluster, a Kubernetes device plugin that offers the GPU as
+  `amd.com/gpu`.
+
+[`amd_port_report.md`](amd_port_report.md) says what was run on an AMD GPU and
+what was not, and names the script that brings up the whole cluster on an AMD
+workstation.
+
+#### 4.1. Build and install the pose estimator model `DataAssets` (one-time per cluster)
 
 The three perception model `DataAssets` (`foundationpose_models`,
 `foundationstereo_models`, and `sam3_models`) are tagged `manual` in
 `@intrinsic-core` and are not built by `//:omts_solution`. Build and install
 them onto the cluster **before** deploying `//:omts_solution` so that
-`nvidia_pose_estimator_service` resolves them when its instance is created (see
-the
+`nvidia_pose_estimator_service` resolves them when its instance is created.
+The assets hold the models' ONNX weights and are the same for both GPU
+vendors; the service keeps its name on an AMD GPU. See the
 [`nvidia_pose_estimator` README in `intrinsic-core`](https://github.com/intrinsic-ai/intrinsic-core/blob/main/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/README.md)
-for architecture, TensorRT engine caching, and licensing details):
+for architecture, TensorRT engine caching (NVIDIA build), and licensing
+details:
 
 ```bash
 # 1. Accept the Meta SAM License on https://huggingface.co/facebook/sam3,
@@ -198,7 +245,9 @@ Build and launch the ICON controller, hardware modules, perception services, and
 simulator. By default, `//:omts_solution` deploys in `real` mode
 (`default_operation_mode = "real"` in [`BUILD`](BUILD)). Pass
 `--operation_mode=sim` after `--` to run in simulation (Gazebo physics and
-simulated 3D camera renders):
+simulated 3D camera renders). This step builds the GPU services, so on an AMD
+GPU it must carry the two flags of
+[GPU vendor](#gpu-vendor-nvidia-or-amd):
 
 ```bash
 # Deploy default OMTS cell (UR5e + CNC enclosure + Schunk vise) in simulation:
@@ -247,6 +296,12 @@ bazel run @intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc
   --pose_estimator_id="ai.intrinsic.raw_stock_2x3x5_estimator_text"
 ```
 
+> [!NOTE]
+> In simulation on an AMD GPU, `--text_prompt="cuboid"` with
+> `--confidence_threshold=0.15` did not detect the workpiece in the simulated
+> camera image; `--text_prompt="block"` with `--confidence_threshold=0.5` did.
+> The same comparison has not been made on an NVIDIA GPU.
+
 #### 4.4. Run the OMTS application
 
 Connect to the running deployment and execute the machine tending Behavior Tree:
@@ -291,6 +346,24 @@ the `grasp.planner` field in `app_config.yaml` for a single run; set that field
 instead to make the choice permanent for a cell. The `grasp.moveit_*` config
 fields (planning group, candidate surfaces, retract distance, timeout) only
 apply to the `moveit` backend.
+
+#### 4.5. Record a cycle to a video (simulation)
+
+With the solution deployed in simulation, record one cycle to an MP4 on a
+machine without a display (RViz, the ROS visualizer, renders on a virtual
+display and ffmpeg grabs it):
+
+```bash
+tools/viz/record_cycle.sh /tmp/omts_cycle.mp4
+```
+
+By default it runs [`configs/omts/app_config_grid.yaml`](configs/omts/app_config_grid.yaml)
+(pick without the camera); pass `configs/omts/app_config.yaml` as the third
+argument, after the number of cycles, for the vision-guided cycle. The script
+builds with `--override_module=intrinsic-core=${CORE_OVERRIDE}` (default
+`~/GitHub/intrinsic-core`); set `CORE_OVERRIDE=` to use the pinned Intrinsic
+Core. Setup and the time-lapse option are in
+[`tools/viz/README.md`](tools/viz/README.md).
 
 ### 5. Testing and developer tools
 
