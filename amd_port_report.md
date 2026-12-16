@@ -67,6 +67,13 @@ and one that records it on a machine without a display.
 - One vision-guided cycle and one cycle in grid mode ran to the end in
   simulation on 26 November 2026, in 147 s and about 133 s. The recordings
   show them.
+- One cycle in grid mode and one vision-guided cycle were recorded on
+  16 December 2026 with [`tools/viz/record_cycle.sh`], with the two commands
+  of the README's section 4.5. Both ended with "Execution successful", in
+  146.2 s and 169.3 s including the application's start. The application and
+  the recorder were those of this branch; the services in the cluster were
+  the ones deployed on 27 November 2026. Other jobs were using the
+  workstation at the same time.
 - `--config=amd` sets the flag: a Bazel query of
   `@intrinsic-core//bazel:gpu_backend` gives `cuda` without the setting and
   `hip` with it (15 December 2026).
@@ -76,8 +83,9 @@ Not checked:
 - The steps of the README as they are worded now. No build, deployment or
   cycle was run by hand with `--config=amd`; the install script passes the
   flag itself. Nothing was run on an NVIDIA GPU.
-- A cycle with the gripper offset on the AMD GPU. The recorded cycles of
-  26 November 2026 ran before Intrinsic Core's branch got it.
+- A cycle with the gripper offset on the AMD GPU. The cycles of 26 November
+  and of 16 December 2026 ran with services built before Intrinsic Core's
+  branch got it.
 
 - The new pick branch, the frame task fed from the world model and the empty
   camera name have no unit test. They ran in the recorded grid cycle.
@@ -108,10 +116,12 @@ Run one cycle and measure it:
 tools/benchmark/capture_run.sh 1 configs/omts/app_config.yaml
 ```
 
-Record one cycle (setup in [`tools/viz/README.md`](tools/viz/README.md)):
+Record one cycle in grid mode, or one vision-guided cycle (setup in
+[`tools/viz/README.md`](tools/viz/README.md)):
 
 ```
 tools/viz/record_cycle.sh omts_cycle.mp4
+tools/viz/record_cycle.sh omts_vision_cycle.mp4 1 configs/omts/app_config.yaml
 ```
 
 ## Known limits

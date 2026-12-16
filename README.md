@@ -354,12 +354,17 @@ machine without a display (RViz, the ROS visualizer, renders on a virtual
 display and ffmpeg grabs it):
 
 ```bash
+# One cycle with the pick from the grid, without the camera (the default):
 tools/viz/record_cycle.sh /tmp/omts_cycle.mp4
+
+# One vision-guided cycle (output file, number of cycles, configuration):
+tools/viz/record_cycle.sh /tmp/omts_vision_cycle.mp4 1 configs/omts/app_config.yaml
 ```
 
 By default it runs [`configs/omts/app_config_grid.yaml`](configs/omts/app_config_grid.yaml)
-(pick without the camera); pass `configs/omts/app_config.yaml` as the third
-argument, after the number of cycles, for the vision-guided cycle. The script
+(pick without the camera); the second command passes
+`configs/omts/app_config.yaml` as the third argument, after the number of
+cycles, for the vision-guided cycle. The script
 builds with `--override_module=intrinsic-core=${CORE_OVERRIDE}` (default
 `~/GitHub/intrinsic-core`); set `CORE_OVERRIDE=` to use the pinned Intrinsic
 Core. Setup and the time-lapse option are in
