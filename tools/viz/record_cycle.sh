@@ -33,7 +33,10 @@ readonly RRI_PREFIX="${RRI_PREFIX:-/mnt/models/opt/viz/ws/install}"
 readonly WORK="${OMTS_VIZ_WORK:-/tmp/omts_viz}"
 mkdir -p "${WORK}"
 
+# The ROS setup files read variables that are not set, which `set -u` refuses.
+set +u
 source /opt/ros/jazzy/setup.bash
+set -u
 export PYTHONPATH="${RRI_PREFIX}/lib/python3.12/site-packages:${PYTHONPATH:-}"
 export LD_LIBRARY_PATH="${RRI_PREFIX}/lib:${LD_LIBRARY_PATH:-}"
 export AMENT_PREFIX_PATH="${RRI_PREFIX}:${AMENT_PREFIX_PATH:-}"
