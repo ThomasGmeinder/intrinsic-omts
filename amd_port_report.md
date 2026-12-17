@@ -83,9 +83,9 @@ Not checked:
 - The steps of the README as they are worded now. No build, deployment or
   cycle was run by hand with `--config=amd`; the install script passes the
   flag itself. Nothing was run on an NVIDIA GPU.
-- A cycle with the gripper offset on the AMD GPU. The cycles of 26 November
-  and of 16 December 2026 ran with services built before Intrinsic Core's
-  branch got it.
+- A cycle with the gripper finger colliders of OMTS's current patch on the AMD
+  GPU. The cycles of 26 November and of 16 December 2026 ran with services
+  built before Intrinsic Core's branch had it.
 
 - The new pick branch, the frame task fed from the world model and the empty
   camera name have no unit test. They ran in the recorded grid cycle.
@@ -106,7 +106,8 @@ Run a vision-guided cycle, or a cycle in grid mode with
 
 ```
 bazel run //src:omts_app -c opt \
-  --override_module=intrinsic-core=<intrinsic-core checkout> -- \
+  --override_module=intrinsic-core=<intrinsic-core checkout> \
+  --override_module=intrinsic_apis=<intrinsic-core checkout>/intrinsic_apis -- \
   --address=localhost:17080 --config=configs/omts/app_config.yaml
 ```
 
@@ -126,14 +127,17 @@ tools/viz/record_cycle.sh omts_vision_cycle.mp4 1 configs/omts/app_config.yaml
 
 ## Known limits
 
-- `MODULE.bazel` pins the upstream Intrinsic Core release 20261022.0. A build
+- `MODULE.bazel` pins an upstream Intrinsic Core commit (`INTRINSIC_CORE_COMMIT`)
+  and, separately, the module `intrinsic_apis` from the same commit. A build
   for the AMD GPU therefore needs `--override_module=intrinsic-core=` with a
-  checkout of Intrinsic Core's branch `AMD_acceleration`.
+  checkout of Intrinsic Core's branch `AMD_acceleration` and
+  `--override_module=intrinsic_apis=` with that checkout's `intrinsic_apis`
+  directory.
 - `--override_module` bypasses the patch that `MODULE.bazel` applies to the
-  pinned Intrinsic Core, `bazel/patches/robotiq_hande_finger_offset.patch`
-  (5 mm offset of each gripper finger). Intrinsic Core's branch
-  `AMD_acceleration` carries the same change in its gripper model since
-  15 December 2026. When the patch file changes, that model has to follow.
+  pinned Intrinsic Core, `bazel/patches/robotiq_hande_finger_colliders.patch`
+  (primitive box colliders for the Hand-E fingers). Intrinsic Core's branch
+  `AMD_acceleration` carries the same change in its gripper model. When the
+  patch file changes, that model has to follow.
 - Grid mode picks one workpiece at the pre-grasp frame of the scene and trusts
   the world model. `capture_run.sh` resets the scene before each run for this
   reason.

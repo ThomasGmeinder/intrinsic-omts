@@ -162,19 +162,23 @@ The GPU work of the solution, pose estimation and the simulator's camera
 rendering, is done by services of Intrinsic Core that are built for one GPU
 vendor. The steps below are the same for both vendors. Without further flags
 they build for an NVIDIA GPU (CUDA and TensorRT). For an AMD GPU (HIP and
-MIGraphX, AMD's counterparts of CUDA and TensorRT), add two flags to every
+MIGraphX, AMD's counterparts of CUDA and TensorRT), add three flags to every
 `bazel fetch`, `bazel build` and `bazel run` command of this section, before
 the `--` where there is one:
 
 ```bash
---config=amd --override_module=intrinsic-core="${HOME}/GitHub/intrinsic-core"
+--config=amd \
+--override_module=intrinsic-core="${HOME}/GitHub/intrinsic-core" \
+--override_module=intrinsic_apis="${HOME}/GitHub/intrinsic-core/intrinsic_apis"
 ```
 
 For example, the deployment in simulation of §4.2 becomes:
 
 ```bash
 bazel run //:omts_solution -c opt \
-  --config=amd --override_module=intrinsic-core="${HOME}/GitHub/intrinsic-core" -- \
+  --config=amd \
+  --override_module=intrinsic-core="${HOME}/GitHub/intrinsic-core" \
+  --override_module=intrinsic_apis="${HOME}/GitHub/intrinsic-core/intrinsic_apis" -- \
   --address=localhost:17080 \
   --operation_mode=sim
 ```
@@ -183,14 +187,18 @@ bazel run //:omts_solution -c opt \
   build flag `gpu_backend` to `hip`. The same targets then yield the AMD
   variants of the pose estimator and the simulator, which request the GPU as
   `amd.com/gpu` instead of `nvidia.com/gpu`.
-- `--override_module` is needed because that flag exists only in the
-  `AMD_acceleration` branch of Intrinsic Core, not in the release pinned in
-  [`MODULE.bazel`](MODULE.bazel). Point it at a checkout of that branch with
+- `--override_module=intrinsic-core=` is needed because that flag exists only
+  in the `AMD_acceleration` branch of Intrinsic Core, not in the commit pinned
+  in [`MODULE.bazel`](MODULE.bazel). Point it at a checkout of that branch with
   Git LFS pulled. The override also bypasses the patch that `MODULE.bazel`
-  applies to the pinned release
-  ([`robotiq_hande_finger_offset.patch`](bazel/patches/robotiq_hande_finger_offset.patch));
+  applies to the pinned commit
+  ([`robotiq_hande_finger_colliders.patch`](bazel/patches/robotiq_hande_finger_colliders.patch));
   that branch contains the same change, so both builds use the same gripper
   model.
+- `--override_module=intrinsic_apis=` points at the `intrinsic_apis` directory of
+  the same checkout. `MODULE.bazel` pins that module separately, and a
+  different version than the checkout makes proto targets such as
+  `geometry_service_py_pb2` missing at analysis.
 - The AMD build needs ROCm 10.2 (AMD's GPU software) on the build machine and,
   on the cluster, a Kubernetes device plugin that offers the GPU as
   `amd.com/gpu`.
@@ -292,7 +300,7 @@ simulator. By default, `//:omts_solution` deploys in `real` mode
 (`default_operation_mode = "real"` in [`BUILD`](BUILD)). Pass
 `--operation_mode=sim` after `--` to run in simulation (Gazebo physics and
 simulated 3D camera renders). This step builds the GPU services, so on an AMD
-GPU it must carry the two flags of
+GPU it must carry the three flags of
 [GPU vendor](#gpu-vendor-nvidia-or-amd):
 
 ```bash
@@ -432,7 +440,8 @@ By default it runs [`configs/omts/app_config_grid.yaml`](configs/omts/app_config
 (pick without the camera); the second command passes
 `configs/omts/app_config.yaml` as the third argument, after the number of
 cycles, for the vision-guided cycle. The script
-builds with `--override_module=intrinsic-core=${CORE_OVERRIDE}` (default
+builds with `--override_module=intrinsic-core=${CORE_OVERRIDE}` and
+`--override_module=intrinsic_apis=${CORE_OVERRIDE}/intrinsic_apis` (default
 `~/GitHub/intrinsic-core`); set `CORE_OVERRIDE=` to use the pinned Intrinsic
 Core. Setup and the time-lapse option are in
 [`tools/viz/README.md`](tools/viz/README.md).

@@ -22,13 +22,14 @@
 #
 # Usage: capture_run.sh [cycles] [config]
 # Environment: RUNS_DIR, OMTS_DIR, CORE_OVERRIDE (path for
-# --override_module=intrinsic-core=, empty to use the pinned module).
+# --override_module=intrinsic-core= and intrinsic_apis=<path>/intrinsic_apis,
+# empty to use the pinned modules).
 
 set -u
 CYCLES=${1:-3}; CONFIG=${2:-configs/omts/app_config_grid.yaml}
 RUNS_DIR=${RUNS_DIR:-/mnt/models/opt/runs}; OMTS_DIR=${OMTS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}
 CORE_OVERRIDE=${CORE_OVERRIDE-$HOME/GitHub/intrinsic-core}
-OVERRIDE=${CORE_OVERRIDE:+--override_module=intrinsic-core=$CORE_OVERRIDE}
+OVERRIDE=${CORE_OVERRIDE:+--override_module=intrinsic-core=$CORE_OVERRIDE --override_module=intrinsic_apis=$CORE_OVERRIDE/intrinsic_apis}
 RUN=$RUNS_DIR/$(date +%Y%m%d-%H%M%S)_$(basename "$CONFIG" .yaml)_${CYCLES}c; mkdir -p "$RUN"
 export KUBECONFIG=${KUBECONFIG:-$HOME/.kube/config} PATH=$HOME/.local/bin:$PATH
 sample() {
