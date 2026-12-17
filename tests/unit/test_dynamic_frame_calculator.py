@@ -31,6 +31,8 @@ from src.utils.math_utils import (
   normalize_joint_angles,
   normalize_motion_types,
   object_exists_in_world,
+  resolve_pinch_gripper_resource,
+  resource_supports_service_state,
 )
 from src.utils.random_placement import (
   randomize_placement_frame,
@@ -58,6 +60,7 @@ def _make_params(**overrides: Any) -> Any:
     "min_safe_z": 0.95,
     "tool_object_name": "gripper",
     "tool_frame_name": "tool_frame",
+    "pose_in_root_frame": False,
   }
   defaults.update(overrides)
   params = mock.MagicMock()
@@ -143,6 +146,43 @@ class DynamicFrameCalculatorTest(absltest.TestCase):
 
     self.assertAlmostEqual(float(pregrasp_pose.translation[0]), 0.15, places=5)
     self.assertAlmostEqual(float(pregrasp_pose.translation[1]), 0.15, places=5)
+    self.assertAlmostEqual(
+      float(pregrasp_pose.translation[2]), 1.05 + 0.08, places=5
+    )
+
+  def test_pose_in_root_frame_skips_camera_transform(self) -> None:
+    """Verifies pose_in_root_frame=True uses detected_pose directly in root."""
+    mock_world = mock.MagicMock()
+    mock_root = mock.MagicMock()
+    mock_root.list_frames.return_value = []
+    mock_world.root = mock_root
+    # Camera is absent from world to prove camera transform lookup is skipped.
+    mock_world.orbbec_camera = None
+    mock_world.get_transform.return_value = None
+
+    context = mock.MagicMock()
+    context.object_world = mock_world
+    params = _make_params(
+      pos_x=0.35,
+      pos_y=-0.15,
+      pos_z=1.05,
+      approach_offset_z=0.08,
+      min_safe_z=0.95,
+      pose_in_root_frame=True,
+    )
+
+    calculate_and_update_dynamic_frames(context, params)
+
+    created_poses = {
+      call.kwargs["frame_name"]: call.kwargs["parent_t_frame"]
+      for call in mock_world.create_frame.call_args_list
+    }
+    grasp_pose = created_poses["grasp"]
+    pregrasp_pose = created_poses["pre_grasp"]
+
+    self.assertAlmostEqual(float(grasp_pose.translation[0]), 0.35, places=5)
+    self.assertAlmostEqual(float(grasp_pose.translation[1]), -0.15, places=5)
+    self.assertAlmostEqual(float(grasp_pose.translation[2]), 1.05, places=5)
     self.assertAlmostEqual(
       float(pregrasp_pose.translation[2]), 1.05 + 0.08, places=5
     )
@@ -507,6 +547,56 @@ class MathUtilsTest(absltest.TestCase):
     frame_ref = create_transform_node_ref("gripper", "tool_frame")
     self.assertEqual(frame_ref.by_name.frame.object_name, "gripper")
     self.assertEqual(frame_ref.by_name.frame.frame_name, "tool_frame")
+
+  def test_resolve_pinch_gripper_resource(self) -> None:
+    class _StrictResources:
+      def __init__(self, items: dict[str, object]) -> None:
+        self._items = items
+
+      def __getitem__(self, name: str) -> object:
+        return self._items[name]
+
+      def __getattr__(self, name: str) -> object:
+        return self._items[name]
+
+    bare = mock.Mock(types=["intrinsic_proto.eoat.PinchGripper"])
+    prefixed = mock.Mock(types=("grpc://intrinsic_proto.eoat.PinchGripper",))
+    bad_types = mock.Mock(types="intrinsic_proto.eoat.PinchGripper")
+    incompatible = mock.Mock(types=["Icon2AdioPart"])
+    solution = mock.Mock(
+      resources=_StrictResources(
+        {
+          "vise_bare": bare,
+          "vise_grpc": prefixed,
+          "bad_types": bad_types,
+          "adio": incompatible,
+        }
+      )
+    )
+
+    self.assertIsNone(resolve_pinch_gripper_resource(solution, None))
+    self.assertIsNone(resolve_pinch_gripper_resource(solution, ""))
+    self.assertIs(resolve_pinch_gripper_resource(solution, "vise_bare"), bare)
+    self.assertIs(
+      resolve_pinch_gripper_resource(solution, "vise_grpc"), prefixed
+    )
+    self.assertIsNone(resolve_pinch_gripper_resource(solution, "bad_types"))
+    self.assertIsNone(resolve_pinch_gripper_resource(solution, "adio"))
+    self.assertIsNone(resolve_pinch_gripper_resource(solution, "missing"))
+
+  def test_resource_supports_service_state(self) -> None:
+    bare = mock.Mock(types=["intrinsic_proto.services.v1.ServiceState"])
+    prefixed = mock.Mock(
+      types=("grpc://intrinsic_proto.services.v1.ServiceState",)
+    )
+    bad_types = mock.Mock(types="intrinsic_proto.services.v1.ServiceState")
+    incompatible = mock.Mock(types=["intrinsic_proto.eoat.PinchGripper"])
+
+    self.assertFalse(resource_supports_service_state(None))
+    self.assertTrue(resource_supports_service_state(bare))
+    self.assertTrue(resource_supports_service_state(prefixed))
+    self.assertFalse(resource_supports_service_state(bad_types))
+    self.assertFalse(resource_supports_service_state(incompatible))
 
 
 if __name__ == "__main__":

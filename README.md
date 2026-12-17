@@ -21,8 +21,9 @@ See the [Getting Started guide](https://github.com/intrinsic-ai/intrinsic-core/t
 
 To build, deploy, run, and record a cycle of this solution, follow
 [§4 Build and run instructions](#4-build-and-run-instructions) in order: §4.0
-(cluster), §4.2 (deploy in simulation), §4.3 (pose estimator), §4.4 (run) and
-§4.5 (record a video).
+(cluster), §4.1 (build the model assets), §4.2 (deploy in simulation), §4.3
+(install the model assets), §4.4 (pose estimator), §4.5 (run) and §4.6 (record a
+video).
 
 ---
 
@@ -200,7 +201,7 @@ workstation.
 
 #### 4.0. Bring up the cluster (before every other step)
 
-Every command in §4.1 to §4.5 talks to the cluster gateway at
+Every command in §4.1 to §4.6 talks to the cluster gateway at
 `localhost:17080`. Check it first:
 
 ```bash
@@ -226,8 +227,8 @@ deploy Intrinsic Core itself, using the Getting Started guide linked under
 `intrinsic_runtime/amd/recover_and_install.sh` of the `AMD_acceleration` branch
 of Intrinsic Core does the whole bring-up in four steps: Intrinsic Core, the
 OMTS solution in simulation built for the AMD GPU (§4.2), the three model
-`DataAssets` (§4.1), and the pose estimator instance with the workpiece
-estimator registration (§4.3). It is also the way back after the kubelet
+`DataAssets` (§4.1 and §4.3), and the pose estimator instance with the
+workpiece estimator registration (§4.4). It is also the way back after the kubelet
 evicted the pods. Run it as the user that owns the checkouts, with `k3s`
 active:
 
@@ -254,21 +255,19 @@ On success the script ends with the line `DONE`; the pose estimator then
 compiles its models, which you can follow with
 `kubectl logs -n app-resources rs-nvidia-pose-estimator-service-0`. The step
 logs are in `${LOG_DIR}` (default `/mnt/models/opt`), the overall log is
-`recover.log` there. Once it is done, go to §4.4 or §4.5. On an NVIDIA GPU, or
-for a manual bring-up, follow §4.1 to §4.3 in order.
+`recover.log` there. Once it is done, go to §4.5 or §4.6. On an NVIDIA GPU, or
+for a manual bring-up, follow §4.1 to §4.4 in order.
 
-#### 4.1. Build and install the pose estimator model `DataAssets` (one-time per cluster)
+#### 4.1. Build NVIDIA Pose Estimator model `DataAssets` (one-time build)
 
 The three perception model `DataAssets` (`foundationpose_models`,
 `foundationstereo_models`, and `sam3_models`) are tagged `manual` in
-`@intrinsic-core` and are not built by `//:omts_solution`. Build and install
-them onto the cluster **before** deploying `//:omts_solution` so that
-`nvidia_pose_estimator_service` resolves them when its instance is created.
-The assets hold the models' ONNX weights and are the same for both GPU
-vendors; the service keeps its name on an AMD GPU. See the
+`@intrinsic-core` and are not built by `//:omts_solution`. Build the bundles
+once on the host before installing them onto the deployed cluster (see the
 [`nvidia_pose_estimator` README in `intrinsic-core`](https://github.com/intrinsic-ai/intrinsic-core/blob/main/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/README.md)
 for architecture, TensorRT engine caching (NVIDIA build), and licensing
-details:
+details). The assets hold the models' ONNX weights and are the same for both
+GPU vendors; the service keeps its name on an AMD GPU:
 
 ```bash
 # 1. Accept the Meta SAM License on https://huggingface.co/facebook/sam3,
@@ -284,24 +283,7 @@ bazel build \
   @intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:foundationpose_model_data_asset \
   @intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:foundationstereo_model_data_asset \
   @intrinsic-core//intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator:sam3_model_data_asset
-
-# 3. Install the three model DataAssets onto the cluster:
-inctl asset install --address=localhost:17080 \
-  bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/foundationpose_model_data_asset.bundle.tar
-inctl asset install --address=localhost:17080 \
-  bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/foundationstereo_model_data_asset.bundle.tar
-inctl asset install --address=localhost:17080 \
-  bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/sam3_model_data_asset.bundle.tar
 ```
-
-> [!NOTE]
-> If `//:omts_solution` was already deployed before installing or updating the
-> model `DataAssets`, recreate the service instance so it binds the newly
-> installed assets:
-> ```bash
-> inctl service delete --address=localhost:17080 nvidia_pose_estimator_service || true
-> inctl service add --address=localhost:17080 ai.intrinsic.nvidia_pose_estimator_service
-> ```
 
 #### 4.2. Deploy the workcell solution
 
@@ -336,37 +318,58 @@ bazel run //:omts_solution -c opt --//:setup=lab_bb_01 -- --address=localhost:17
 > switching a running cluster between `real` and `sim`, stop the active solution
 > first (`inctl solution stop --address=localhost:17080`).
 
-#### 4.3. Register and verify workpiece pose estimator (required before running `omts_app`)
+#### 4.3. Install model `DataAssets` and recreate `nvidia_pose_estimator_service`
+
+Install the three prebuilt model `DataAssets` onto the running solution and
+recreate `nvidia_pose_estimator_service` so it binds the newly installed assets.
+
+> [!IMPORTANT]
+> This step **must** be run **after** deploying `//:omts_solution` (running
+> `inctl asset install` before a solution is deployed will fail) and must be
+> repeated every time after stopping the solution (`inctl solution stop`).
+
+```bash
+# Install the three model DataAssets onto the deployed solution:
+inctl asset install --address=localhost:17080 \
+  bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/foundationpose_model_data_asset.bundle.tar
+inctl asset install --address=localhost:17080 \
+  bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/foundationstereo_model_data_asset.bundle.tar
+inctl asset install --address=localhost:17080 \
+  bazel-bin/external/intrinsic-core+/intrinsic_perception/intrinsic/perception/service/nvidia_pose_estimator/sam3_model_data_asset.bundle.tar
+
+# Recreate the service instance so it binds the newly installed model assets:
+inctl service delete --address=localhost:17080 nvidia_pose_estimator_service || true
+inctl service add --address=localhost:17080 ai.intrinsic.nvidia_pose_estimator_service
+```
+
+#### 4.4. Register and verify workpiece pose estimator (required before running `omts_app`)
 
 Register and optionally verify the OMTS workpiece pose estimator using the CLI
 tools from `@intrinsic-core`:
 
 ```bash
-# Register the text-prompted pose estimator for the raw stock workpiece:
-bazel run @intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service/tools:register_using_ioc_train_service -- \
+# Register the text-prompted pose estimator for the raw stock workpiece
+# (if already registered and changing thresholds, uninstall it first via:
+#  inctl asset uninstall ai.intrinsic.raw_stock_2x3x5_estimator_text --address=localhost:17080):
+bazel run -c opt @intrinsic-core//intrinsic_perception/intrinsic/perception/service/tools:register_using_ioc_train_service -- \
   --address="localhost:17080" \
   --scene_object_id="ai.intrinsic.raw_stock_2x3x5" \
   --pose_estimator_id="ai.intrinsic.raw_stock_2x3x5_estimator_text" \
-  --refinement_iters=5 \
-  --confidence_threshold=0.15 \
-  --visibility_threshold=0.15 \
-  --text_prompt="cuboid"
+  --confidence_threshold=0.5 \
+  --visibility_threshold=0.5 \
+  --text_prompt="block"
 
-# Optionally verify pose detection directly against the live camera feed:
-bazel run @intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_pose_estimator:run_pose_estimation -- \
+# Optionally verify pose detection directly against the live camera feed
+# (wait 1-2 minutes after recreating the service / registering so model weights
+# finish loading on the GPU, otherwise the service will report unavailable):
+bazel run @intrinsic-core//intrinsic_perception/intrinsic/perception/service/tools:run_pose_estimation -- \
   --address="localhost:17080" \
   --service_name="nvidia_pose_estimator_service" \
-  --camera_name="orbbec_camera" \
+  --cameras="orbbec_camera:1,4" \
   --pose_estimator_id="ai.intrinsic.raw_stock_2x3x5_estimator_text"
 ```
 
-> [!NOTE]
-> In simulation on an AMD GPU, `--text_prompt="cuboid"` with
-> `--confidence_threshold=0.15` did not detect the workpiece in the simulated
-> camera image; `--text_prompt="block"` with `--confidence_threshold=0.5` did.
-> The same comparison has not been made on an NVIDIA GPU.
-
-#### 4.4. Run the OMTS application
+#### 4.5. Run the OMTS application
 
 Connect to the running deployment and execute the machine tending Behavior Tree:
 
@@ -411,7 +414,7 @@ instead to make the choice permanent for a cell. The `grasp.moveit_*` config
 fields (planning group, candidate surfaces, retract distance, timeout) only
 apply to the `moveit` backend.
 
-#### 4.5. Record a cycle to a video (simulation)
+#### 4.6. Record a cycle to a video (simulation)
 
 With the solution deployed in simulation, record one cycle to an MP4 on a
 machine without a display (RViz, the ROS visualizer, renders on a virtual
@@ -445,7 +448,7 @@ ls "${RRI_PREFIX:-/mnt/models/opt/viz/ws/install}/lib" # resource_retriever_inte
 
 - The cluster must run the solution in simulation (§4.2, or §4.0 on an AMD
   GPU) and, for the vision-guided cycle, the pose estimator must be registered
-  (§4.3) and its pod running (`kubectl get pod -n app-resources rs-nvidia-pose-estimator-service-0`).
+  (§4.4) and its pod running (`kubectl get pod -n app-resources rs-nvidia-pose-estimator-service-0`).
 - `RRI_PREFIX` is the install prefix of the package
   `resource_retriever_interfaces` built for ROS 2 Jazzy (a plain CMake build of
   that package, see [`tools/viz/README.md`](tools/viz/README.md)); the default

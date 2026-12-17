@@ -69,7 +69,7 @@ and one that records it on a machine without a display.
   show them.
 - One cycle in grid mode and one vision-guided cycle were recorded on
   16 December 2026 with [`tools/viz/record_cycle.sh`], with the two commands
-  of the README's section 4.5. Both ended with "Execution successful", in
+  of the README's section 4.6. Both ended with "Execution successful", in
   146.2 s and 169.3 s including the application's start. The application and
   the recorder were those of this branch; the services in the cluster were
   the ones deployed on 27 November 2026. Other jobs were using the

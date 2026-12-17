@@ -67,9 +67,11 @@ _OMTS_SKILL_ASSETS = [
     "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills/calibration:initialize_calibration_skill",
     "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills/calibration:sample_calibration_poses_skill",
     "@intrinsic-core//intrinsic_perception/intrinsic/perception/skills/multi_view:estimate_pose_multi_view_skill",
-    "@intrinsic-core//incode/motion_planning/skills:clear_motion_planner_service_cache_skill",
-    "@intrinsic-core//incode/motion_planning/skills:move_robot_skill",
-    "@intrinsic-core//incode/motion_planning/skills:preplan_motion_skill",
+    "@intrinsic-core//intrinsic_motion_planning/intrinsic/motion_planning/skills:clear_motion_planner_service_cache_skill",
+    "@intrinsic-core//intrinsic_motion_planning/intrinsic/motion_planning/skills:move_robot_skill",
+    "@intrinsic-core//intrinsic_motion_planning/intrinsic/motion_planning/skills:preplan_motion_skill",
+    "@intrinsic-core//intrinsic/manipulation/skills:control_pinch_gripper_skill",
+    "@intrinsic-core//intrinsic/manipulation/skills:enable_gripper_skill",
     "@intrinsic-core//intrinsic/manipulation/skills/force:move_to_contact_skill",
     "@intrinsic-core//intrinsic/skills/apps:attach_object_to_robot_skill",
     "@intrinsic-core//intrinsic/skills/apps:detach_object_skill",
@@ -106,6 +108,7 @@ intrinsic_solution(
         ":is_lab_bb_01": [
             "@intrinsic-core//intrinsic/apps/bluebird_caw/resources:caw_enclosure",
             "@intrinsic-core//intrinsic_control/intrinsic/icon/hardware_modules/universal_robots:ur3e_hardware_module_core",
+            "//models/orbbec_iso50_mount",
         ],
         "//conditions:default": [
             "@intrinsic-core//intrinsic_control/intrinsic/icon/hardware_modules/universal_robots:ur5e_hardware_module_core",
@@ -117,6 +120,7 @@ intrinsic_solution(
     }),
     default_operation_mode = "real",
     instances = [
+        ":camera_mount",
         ":enclosure",
         ":robotiq_pinch_gripper",
         ":gazebo_simulator",
@@ -141,7 +145,6 @@ intrinsic_solution(
         ":is_lab_bb_01": [
         ],
         "//conditions:default": [
-            ":camera_mount",
             ":cnc_enclosure",
             ":schunk_egp_64nnb",
         ],
@@ -149,6 +152,8 @@ intrinsic_solution(
     object_world_updates = select({
         ":is_lab_banana": [
             "//configs:lab_bb_01/ur_module.attachments.updates.pbtxt",
+            "//configs:lab_bb_01/ur_module.limits.updates.pbtxt",
+            "//configs:lab_bb_01/camera_mount.updates.pbtxt",
             "//configs:lab_bb_01_objects/waypoints.updates.pbtxt",
             "//configs:lab_bb_01_objects/banana.updates.pbtxt",
             "//configs:lab_bb_01/align_robot.updates.pbtxt",
@@ -156,6 +161,8 @@ intrinsic_solution(
         ],
         ":is_lab_bracket": [
             "//configs:lab_bb_01/ur_module.attachments.updates.pbtxt",
+            "//configs:lab_bb_01/ur_module.limits.updates.pbtxt",
+            "//configs:lab_bb_01/camera_mount.updates.pbtxt",
             "//configs:lab_bb_01_objects/waypoints.updates.pbtxt",
             "//configs:lab_bb_01_objects/bracket.updates.pbtxt",
             "//configs:lab_bb_01/align_robot.updates.pbtxt",
@@ -163,13 +170,15 @@ intrinsic_solution(
         ],
         ":is_lab_bb_01": [
             "//configs:lab_bb_01/ur_module.attachments.updates.pbtxt",
+            "//configs:lab_bb_01/ur_module.limits.updates.pbtxt",
+            "//configs:lab_bb_01/camera_mount.updates.pbtxt",
             "//configs:lab_bb_01/scene.updates.pbtxt",
             "//configs:lab_bb_01/align_robot.updates.pbtxt",
             "//configs:lab_bb_01/orbbec_gemini.updates.pbtxt",
         ],
         "//conditions:default": [
-            "//configs:omts/ur_module.limits.updates.pbtxt",
             "//configs:omts/ur_module.attachments.updates.pbtxt",
+            "//configs:omts/ur_module.limits.updates.pbtxt",
             "//configs:omts/scene.updates.pbtxt",
             "//configs:omts/align_robot.updates.pbtxt",
             "//configs:omts/cnc_enclosure.updates.pbtxt",
@@ -207,7 +216,11 @@ intrinsic_asset_instance(
 
 intrinsic_asset_instance(
     name = "camera_mount",
-    asset = "ai.intrinsic.camera_mount",
+    asset = select({
+        ":is_lab_bb_01": "ai.intrinsic.orbbec_iso50_mount",
+        "//conditions:default": "ai.intrinsic.camera_mount",
+    }),
+    instance_name = "camera_mount",
 )
 
 intrinsic_asset_instance(
@@ -417,4 +430,5 @@ intrinsic_asset_instance(
     name = "schunk_egp_64nnb",
     asset = "ai.intrinsic.schunk_egp_64nnb",
     instance_name = "schunk_egp_64nnb",
+    service_config = "//configs:omts/schunk_vise_config.textproto",
 )

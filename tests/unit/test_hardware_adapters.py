@@ -177,6 +177,17 @@ class HardwareAdaptersTest(absltest.TestCase):
       timeout_seconds=15.0,
     )
     self.assertIsInstance(contact_task, bt.Task)
+    contact_kwargs = mock_move_to_contact.call_args.kwargs
+    self.assertIn("no_translational_compliance", contact_kwargs)
+    self.assertIn("no_rotational_compliance", contact_kwargs)
+    self.assertEqual(
+      contact_kwargs["no_translational_compliance"].DESCRIPTOR.name,
+      "NotCompliant",
+    )
+    self.assertEqual(
+      contact_kwargs["no_rotational_compliance"].DESCRIPTOR.name,
+      "NotCompliant",
+    )
 
     # Attach object to robot
     attach_task = robot.build_attach_object_task("raw_stock_2x3x5")
@@ -434,6 +445,213 @@ class HardwareAdaptersTest(absltest.TestCase):
     self.assertIsInstance(open_vise_task, bt.Task)
     mock_update_world.assert_not_called()
 
+  def _make_pinch_gripper_machine_fixture(
+    self,
+    *,
+    has_skill: bool = True,
+    has_enable_skill: bool = True,
+    has_service_state: bool = True,
+    vise_object_name: str | None = "schunk_egp_64nnb",
+  ):
+    mock_solution = mock.MagicMock()
+    vise_handle = mock.MagicMock()
+    vise_types = ["intrinsic_proto.eoat.PinchGripper"]
+    if has_service_state:
+      vise_types.append("intrinsic_proto.services.v1.ServiceState")
+    vise_handle.types = vise_types
+    mock_solution.resources = {"schunk_egp_64nnb": vise_handle}
+    mock_solution.skills.ai.intrinsic.dio_set_output.return_value = (
+      bt.PythonScript(function_body="pass")
+    )
+    mock_solution.skills.ai.intrinsic.update_world.return_value = (
+      bt.PythonScript(function_body="pass")
+    )
+    mock_solution.world.list_object_names.return_value = [
+      "root",
+      "cnc_enclosure",
+      "schunk_egp_64nnb",
+    ]
+
+    mock_control_pinch = mock.MagicMock()
+    mock_control_pinch.return_value = bt.PythonScript(
+      function_body="# pinch_vise_cmd\npass"
+    )
+    mock_grasp_req = mock.MagicMock(name="GraspRequest")
+    mock_release_req = mock.MagicMock(name="ReleaseRequest")
+    mock_control_pinch.intrinsic_proto.eoat.GraspRequest = mock_grasp_req
+    mock_control_pinch.intrinsic_proto.eoat.ReleaseRequest = mock_release_req
+    mock_solution.skills.ai.intrinsic.control_pinch_gripper = (
+      mock_control_pinch if has_skill else None
+    )
+
+    mock_enable_gripper = mock.MagicMock()
+    mock_enable_gripper.return_value = bt.PythonScript(
+      function_body="# enable_vise_cmd\npass"
+    )
+    mock_solution.skills.ai.intrinsic.enable_gripper = (
+      mock_enable_gripper if has_enable_skill else None
+    )
+
+    machine_config = MachineConfig(
+      door_open_pin=2,
+      door_close_pin=3,
+      vise_open_pin=4,
+      vise_close_pin=5,
+      cycle_start_pin=6,
+      cycle_complete_input_pin=None,
+      device_name="ur_module",
+      enclosure_object_name="cnc_enclosure",
+      vise_object_name=vise_object_name,
+      door_open_joints=(0.4,),
+      door_closed_joints=(0.0,),
+      vise_open_joints=(0.014, 0.014),
+      vise_closed_joints=(0.0028, 0.0028),
+      output_block_name="standard_out",
+      input_block_name="standard_in",
+    )
+    machine = DioCncMachine(solution=mock_solution, config=machine_config)
+    return (
+      machine,
+      mock_solution,
+      vise_handle,
+      mock_control_pinch,
+      mock_grasp_req,
+      mock_release_req,
+      mock_enable_gripper,
+    )
+
+  def test_dio_cnc_machine_open_vise_uses_control_pinch_gripper(self):
+    (
+      machine,
+      mock_solution,
+      vise_handle,
+      mock_control_pinch,
+      _,
+      mock_release_req,
+      mock_enable_gripper,
+    ) = self._make_pinch_gripper_machine_fixture()
+
+    open_vise_task = machine.build_open_vise_task(name="Open CNC Vise")
+    self.assertIsInstance(open_vise_task, bt.Sequence)
+    self.assertEqual(
+      [c.name for c in open_vise_task.children],
+      ["Enable CNC Vise", "Open CNC Vise", "Wait for CNC Vise Open (1.0s)"],
+    )
+    enable_node, open_act_node, open_dwell_node = open_vise_task.children
+    self.assertIn(
+      "# enable_vise_cmd",
+      enable_node.proto.task.execute_code.python_code.function_body,
+    )
+    self.assertIn(
+      "# pinch_vise_cmd",
+      open_act_node.proto.task.execute_code.python_code.function_body,
+    )
+    self.assertIn(
+      "time.sleep(1.0)",
+      open_dwell_node.proto.task.execute_code.python_code.function_body,
+    )
+    mock_enable_gripper.assert_called_once_with(gripper=vise_handle)
+    mock_control_pinch.assert_called_once_with(
+      pinch_gripper=vise_handle,
+      release=mock_release_req.return_value,
+    )
+    mock_solution.skills.ai.intrinsic.dio_set_output.assert_not_called()
+
+  def test_dio_cnc_machine_close_vise_uses_control_pinch_gripper(self):
+    (
+      machine,
+      mock_solution,
+      vise_handle,
+      mock_control_pinch,
+      mock_grasp_req,
+      _,
+      mock_enable_gripper,
+    ) = self._make_pinch_gripper_machine_fixture()
+
+    close_vise_task = machine.build_close_vise_task(name="Clamp CNC Vise")
+    self.assertIsInstance(close_vise_task, bt.Sequence)
+    self.assertEqual(
+      [c.name for c in close_vise_task.children],
+      ["Enable CNC Vise", "Clamp CNC Vise", "Wait for CNC Vise Clamp (1.0s)"],
+    )
+    enable_node, close_act_node, close_dwell_node = close_vise_task.children
+    self.assertIn(
+      "# enable_vise_cmd",
+      enable_node.proto.task.execute_code.python_code.function_body,
+    )
+    self.assertIn(
+      "# pinch_vise_cmd",
+      close_act_node.proto.task.execute_code.python_code.function_body,
+    )
+    self.assertIn(
+      "time.sleep(1.0)",
+      close_dwell_node.proto.task.execute_code.python_code.function_body,
+    )
+    mock_enable_gripper.assert_called_once_with(gripper=vise_handle)
+    mock_control_pinch.assert_called_once_with(
+      pinch_gripper=vise_handle,
+      grasp=mock_grasp_req.return_value,
+    )
+    mock_solution.skills.ai.intrinsic.dio_set_output.assert_not_called()
+
+  def test_dio_cnc_machine_vise_skips_enable_when_skill_or_service_state_missing(
+    self,
+  ):
+    for has_enable_skill, has_service_state in (
+      (False, True),
+      (True, False),
+    ):
+      with self.subTest(
+        has_enable_skill=has_enable_skill,
+        has_service_state=has_service_state,
+      ):
+        (
+          machine,
+          _,
+          vise_handle,
+          mock_control_pinch,
+          _,
+          mock_release_req,
+          mock_enable_gripper,
+        ) = self._make_pinch_gripper_machine_fixture(
+          has_enable_skill=has_enable_skill,
+          has_service_state=has_service_state,
+        )
+        open_vise_task = machine.build_open_vise_task(name="Open CNC Vise")
+        self.assertIsInstance(open_vise_task, bt.Sequence)
+        self.assertEqual(
+          [c.name for c in open_vise_task.children],
+          ["Open CNC Vise", "Wait for CNC Vise Open (1.0s)"],
+        )
+        mock_enable_gripper.assert_not_called()
+        mock_control_pinch.assert_called_once_with(
+          pinch_gripper=vise_handle,
+          release=mock_release_req.return_value,
+        )
+
+  def test_dio_cnc_machine_vise_falls_back_to_dio_when_skill_missing(self):
+    machine, mock_solution, _, _, _, _, mock_enable_gripper = (
+      self._make_pinch_gripper_machine_fixture(has_skill=False)
+    )
+
+    close_vise_task = machine.build_close_vise_task(name="Clamp CNC Vise")
+    self.assertIsInstance(close_vise_task, bt.Sequence)
+    mock_enable_gripper.assert_not_called()
+    mock_solution.skills.ai.intrinsic.dio_set_output.assert_called_once()
+    mock_solution.skills.ai.intrinsic.update_world.assert_called_once()
+
+  def test_dio_cnc_machine_vise_falls_back_to_dio_when_vise_name_unset(self):
+    machine, mock_solution, _, mock_control_pinch, _, _, mock_enable_gripper = (
+      self._make_pinch_gripper_machine_fixture(vise_object_name=None)
+    )
+
+    open_vise_task = machine.build_open_vise_task(name="Open CNC Vise")
+    self.assertIsInstance(open_vise_task, bt.Task)
+    mock_enable_gripper.assert_not_called()
+    mock_control_pinch.assert_not_called()
+    mock_solution.skills.ai.intrinsic.dio_set_output.assert_called_once()
+    mock_solution.skills.ai.intrinsic.update_world.assert_not_called()
+
   def test_ur_robot_skips_collision_rules_for_missing_world_objects(self):
     mock_solution = mock.MagicMock()
     mock_solution.world.list_object_names.return_value = [
@@ -585,6 +803,7 @@ class HardwareAdaptersTest(absltest.TestCase):
     params.target_scene_object_id = "ai.intrinsic.raw_stock_2x3x5"
     params.tool_object_name = "gripper"
     params.tool_frame_name = "tool_frame"
+    params.pose_in_root_frame = False
 
     # OMTS threshold (0.95m) rejects 0.6657m
     params.min_safe_z = 0.95
@@ -794,12 +1013,41 @@ class HardwareAdaptersTest(absltest.TestCase):
     # max_tries=1 returns bt.Sequence directly without bt.Retry wrapper
     self.assertIsInstance(seq_task, bt.Sequence)
     self.assertIsNotNone(real_pb.last_parameters)
-    self.assertLen(real_pb.last_parameters.fields, 17)
-    publish_field = real_pb.last_parameters.fields[-1]
+    self.assertLen(real_pb.last_parameters.fields, 18)
+    publish_field = real_pb.last_parameters.fields[16]
     self.assertEqual(publish_field.name, "publish_grasp_frames")
     self.assertEqual(publish_field.number, 17)
     self.assertEqual(publish_field.type, "bool")
     self.assertTrue(publish_field.arg)
+    root_frame_field = real_pb.last_parameters.fields[17]
+    self.assertEqual(root_frame_field.name, "pose_in_root_frame")
+    self.assertEqual(root_frame_field.number, 18)
+    self.assertEqual(root_frame_field.type, "bool")
+    self.assertFalse(root_frame_field.arg)
+
+    # Forwarding pose_in_root_frame=True propagates to field 18.
+    root_vision_cfg = VisionConfig(
+      camera_name="orbbec_camera",
+      perception_service_name="nvidia_pose_estimator_service",
+      pose_estimator_id="ai.intrinsic.raw_stock_2x3x5_estimator_text",
+      scene_object_id="ai.intrinsic.raw_stock_2x3x5",
+      sensor_ids=(1, 4),
+      min_num_instances=1,
+      infeed_mode="perception",
+      min_safe_z=0.95,
+      pose_in_root_frame=True,
+    )
+    root_vision = OrbbecVision(solution=mock_solution, config=root_vision_cfg)
+    root_vision.build_perception_and_spawn_task(
+      approach_offset_z=0.08,
+      parent_object="root",
+      pregrasp_frame_name="pre_grasp",
+      grasp_frame_name="grasp",
+      tool_object_name="gripper",
+      tool_frame_name="tool_frame",
+      max_tries=1,
+    )
+    self.assertTrue(real_pb.last_parameters.fields[17].arg)
 
     # Missing resources raise ValueError
     mock_solution.resources = {}

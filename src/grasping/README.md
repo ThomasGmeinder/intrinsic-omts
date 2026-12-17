@@ -18,7 +18,7 @@ runs the [`antipodal_mesh_plan_grasp`](../skills/antipodal_mesh_plan_grasp/) ski
 1. Generates top-down candidates ([`candidates.py`](candidates.py)): it
    samples points on the near-vertical faces of the mesh, casts a ray from each
    point through the part to the opposite contact, and keeps pairs that fit the
-   10 to 60 mm jaw opening, whose normals oppose each other within 15 degrees,
+   0 to 48 mm jaw opening, whose normals oppose each other within 15 degrees,
    whose contacts stay at least 5 mm below the part's top and above its bottom,
    and whose closing fingers do not cross another part of the mesh. Candidates
    closest to the part's center (centroid horizontally, mid-height vertically)
@@ -106,11 +106,10 @@ Set both variables once, then run the steps below in the same shell.
    deploy.
 
    ```bash
-   bazel run @intrinsic-core//intrinsic_perception/intrinsic/perception/service/ioc_train_service/tools:register_using_ioc_train_service -- \
+   bazel run @intrinsic-core//intrinsic_perception/intrinsic/perception/service/tools:register_using_ioc_train_service -- \
      --address=localhost:17080 \
      --scene_object_id="ai.intrinsic.$WORKPIECE" \
      --pose_estimator_id="ai.intrinsic.${WORKPIECE}_estimator_text" \
-     --refinement_iters=5 \
      --confidence_threshold=0.15 \
      --visibility_threshold=0.15 \
      --text_prompt="$TEXT_PROMPT"
