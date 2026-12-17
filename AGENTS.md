@@ -128,6 +128,7 @@ When tasked with creating, modifying, or executing an Intrinsic Core application
    * Format and lint changed files (`./tools/format.sh` and `./tools/lint.sh`).
    * Reset world state if required (`inctl world reset --address localhost:17080`).
  * Before a command goes into documentation, run it (or its `--help`) and check each prerequisite against the script that needs it.
+ * Before giving the user a check command for a prerequisite (sudo rule, credential, path), run that exact command, with the same flags as the script, in the shell that will run the script. A check that passes in the user's terminal because of a cached credential proves nothing for the script.
  * After a merge resolves a pinned dependency or a patch in favor of one side, run the end-to-end check that uses it (deploy, register, run), not only analysis and unit tests.
 
 For detailed workflows and CLI command syntax, refer to the relevant skill in [`.agents/skills/`](.agents/skills/).

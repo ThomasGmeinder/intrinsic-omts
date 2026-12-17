@@ -43,3 +43,15 @@
   the analysis and the unit tests.
 - **Rule or skill updated:** `AGENTS.md`, section 6, checklist item 6.
 - **Status:** corrected
+
+## 2026-12-17 — Gave a sudo check that did not test the rule it was meant to confirm
+
+- **Agent/tool:** Cursor agent
+- **Task:** Unblock `recover_and_install.sh`, which needs passwordless root through `sudo systemd-run`.
+- **Mistake:** I told the user that `sudo -n true && echo ok` printing `ok` confirms the passwordless rule. The rule covers only `/usr/bin/systemd-run`, so `sudo -n true` fails without the rule. The check only passed in the user's terminal because its sudo credential cache was warm from an earlier `sudo tee`.
+- **Evidence:** In the agent's shell, `sudo -n true` printed `sudo: a password is required`. `sudo -n systemd-run --wait --pipe --collect --quiet -- /bin/true` printed `rule-ok`. `sudo -n -l` lists `(root) NOPASSWD: /usr/bin/systemd-run, /usr/bin/systemctl`.
+- **Cause:** I wrote the check from the rule's intent instead of from the exact command the script runs (`ROOT_RUN` in `recover_and_install.sh:42`).
+- **Correction:** The check now runs the script's own command, `sudo -n systemd-run --wait --pipe --collect --quiet -- /bin/true`, and the run was started after it passed.
+- **Prevention:** A check that confirms a sudo rule runs the exact command the script runs, with `-n`, from the same shell that will run the script, and not a different command.
+- **Rule or skill updated:** `AGENTS.md`, section 6, checklist item 6 (the line about running a command before it goes into documentation).
+- **Status:** corrected
