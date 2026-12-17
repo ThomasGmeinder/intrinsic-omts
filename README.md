@@ -350,6 +350,15 @@ inctl service delete --address=localhost:17080 nvidia_pose_estimator_service || 
 inctl service add --address=localhost:17080 ai.intrinsic.nvidia_pose_estimator_service
 ```
 
+Right after a deployment the cluster may still replace the pod once more, so the
+pod can disappear for a few seconds (`NotFound`). Wait until the new pod answers,
+before going to §4.4:
+
+```bash
+until kubectl logs -n app-resources rs-nvidia-pose-estimator-service-0 2>/dev/null \
+    | grep -q "Server listening"; do sleep 10; done; echo "pose estimator is listening"
+```
+
 #### 4.4. Register and verify workpiece pose estimator (required before running `omts_app`)
 
 Register and optionally verify the OMTS workpiece pose estimator using the CLI
