@@ -55,3 +55,15 @@
 - **Prevention:** A check that confirms a sudo rule runs the exact command the script runs, with `-n`, from the same shell that will run the script, and not a different command.
 - **Rule or skill updated:** `AGENTS.md`, section 6, checklist item 6 (the line about running a command before it goes into documentation).
 - **Status:** corrected
+
+## 2026-12-17 — Reported the bring-up script as verified while its register step failed
+
+- **Agent/tool:** Cursor agent
+- **Task:** Run `intrinsic_runtime/amd/recover_and_install.sh` to unblock verification of the AMD flow.
+- **Mistake:** The script's last step, `register_using_ioc_train_service`, ran with `--refinement_iters=5`, a flag the tool no longer has. The script piped the output through `tail -1` and still printed `DONE`. The README (§4.0) and the PR text describe this script as the one-command bring-up, and that was not verified before this run.
+- **Evidence:** `/mnt/models/opt/recover.log` at 13:43:18 reads `Pass --helpshort or --helpfull to see help on flags.` followed by `DONE`. `--help` of the tool lists no `--refinement_iters`.
+- **Cause:** The flag was copied into the script from an earlier tool version, and the script's error handling does not check the exit code of the register step.
+- **Correction:** Core commit `d95d1f97` removes the flag and makes the register step stop the script on failure. The step was re-run by hand and succeeded.
+- **Prevention:** Before a script is documented as a one-command run, run the whole script once and read its exit code, not only its last line.
+- **Rule or skill updated:** `AGENTS.md`, section 6, checklist item 6 (the line about running a command before it goes into documentation).
+- **Status:** corrected
