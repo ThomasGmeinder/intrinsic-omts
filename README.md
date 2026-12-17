@@ -19,6 +19,11 @@ The Open Machine Tending Solution (OMTS) is an open-source reference application
 
 See the [Getting Started guide](https://github.com/intrinsic-ai/intrinsic-core/tree/main/developer_resources/learn/tutorials/getting_started.md) for full installation and setup instructions.
 
+To build, deploy, run, and record a cycle of this solution, follow
+[§4 Build and run instructions](#4-build-and-run-instructions) in order: §4.0
+(cluster), §4.2 (deploy in simulation), §4.3 (pose estimator), §4.4 (run) and
+§4.5 (record a video).
+
 ---
 
 ## High level OMTS architecture
@@ -192,6 +197,65 @@ bazel run //:omts_solution -c opt \
 [`amd_port_report.md`](amd_port_report.md) says what was run on an AMD GPU and
 what was not, and names the script that brings up the whole cluster on an AMD
 workstation.
+
+#### 4.0. Bring up the cluster (before every other step)
+
+Every command in §4.1 to §4.5 talks to the cluster gateway at
+`localhost:17080`. Check it first:
+
+```bash
+systemctl is-active k3s            # must print "active"
+kubectl get nodes                  # the node must be "Ready"
+curl -s -m 5 localhost:17080/healthz; echo "curl exit: $?"   # exit 0 when the gateway answers
+inctl asset list --address=localhost:17080
+```
+
+With `k3s` stopped, `curl` exits with 7 (connection refused) and `kubectl`
+reports `connection refused` on `127.0.0.1:6443`. Start `k3s` (needs root):
+
+```bash
+sudo systemctl start k3s
+```
+
+The user that runs the commands must be in the group `containerd` (the scripts
+use `sg containerd`), and `~/.kube/config` must point at the cluster. Then
+deploy Intrinsic Core itself, using the Getting Started guide linked under
+[Installation and setup](#installation-and-setup).
+
+**AMD GPU workstation, one command.** The script
+`intrinsic_runtime/amd/recover_and_install.sh` of the `AMD_acceleration` branch
+of Intrinsic Core does the whole bring-up in four steps: Intrinsic Core, the
+OMTS solution in simulation built for the AMD GPU (§4.2), the three model
+`DataAssets` (§4.1), and the pose estimator instance with the workpiece
+estimator registration (§4.3). It is also the way back after the kubelet
+evicted the pods. Run it as the user that owns the checkouts, with `k3s`
+active:
+
+```bash
+~/GitHub/intrinsic-core/intrinsic_runtime/amd/recover_and_install.sh
+```
+
+Its requirements, all checked by the script or by its first lines:
+
+- `k3s` is active and has no disk pressure (the script waits for that).
+- At least 45 GB free on the disk that holds Bazel's output directory
+  (`readlink -f bazel-bin`); the script stops otherwise.
+- Passwordless `sudo` (the script runs `sudo systemd-run ... containerd_lease_gc.sh`
+  after each step), or set `ROOT_RUN` to another command prefix that runs a
+  script as root. The one-time script `k3s_disk_thresholds.sh` in the same
+  directory must have been run as root once.
+- The checkouts `~/GitHub/intrinsic-core` (branch `AMD_acceleration`, Git LFS
+  pulled) and `~/GitHub/intrinsic-omts`, an unpacked `intrinsic-base` release
+  binary (`CORE_DEPLOYER`), and the exported SAM 3 ONNX files
+  (`SAM3_MODELS_DIR`, see §4.1 step 1). The defaults of these paths are listed
+  in the header of the script.
+
+On success the script ends with the line `DONE`; the pose estimator then
+compiles its models, which you can follow with
+`kubectl logs -n app-resources rs-nvidia-pose-estimator-service-0`. The step
+logs are in `${LOG_DIR}` (default `/mnt/models/opt`), the overall log is
+`recover.log` there. Once it is done, go to §4.4 or §4.5. On an NVIDIA GPU, or
+for a manual bring-up, follow §4.1 to §4.3 in order.
 
 #### 4.1. Build and install the pose estimator model `DataAssets` (one-time per cluster)
 
@@ -369,6 +433,36 @@ builds with `--override_module=intrinsic-core=${CORE_OVERRIDE}` (default
 `~/GitHub/intrinsic-core`); set `CORE_OVERRIDE=` to use the pinned Intrinsic
 Core. Setup and the time-lapse option are in
 [`tools/viz/README.md`](tools/viz/README.md).
+
+Before the first recording, check these (the script does not):
+
+```bash
+systemctl is-active k3s && kubectl get pods -n app-resources   # §4.0: cluster up, solution deployed with --operation_mode=sim
+ls /opt/ros/jazzy/setup.bash                       # ROS 2 Jazzy with ros-jazzy-rviz2 and ros-jazzy-rmw-zenoh-cpp
+which Xvfb ffmpeg kubectl                          # xvfb and ffmpeg packages
+ls "${RRI_PREFIX:-/mnt/models/opt/viz/ws/install}/lib" # resource_retriever_interfaces built for Jazzy
+```
+
+- The cluster must run the solution in simulation (§4.2, or §4.0 on an AMD
+  GPU) and, for the vision-guided cycle, the pose estimator must be registered
+  (§4.3) and its pod running (`kubectl get pod -n app-resources rs-nvidia-pose-estimator-service-0`).
+- `RRI_PREFIX` is the install prefix of the package
+  `resource_retriever_interfaces` built for ROS 2 Jazzy (a plain CMake build of
+  that package, see [`tools/viz/README.md`](tools/viz/README.md)); the default
+  `/mnt/models/opt/viz/ws/install` fits the development machine.
+- `RUNS_DIR` (default `/mnt/models/opt/runs`) receives the log of each cycle
+  (`app.log`, `summary.md`); `OMTS_VIZ_WORK` (default `/tmp/omts_viz`) holds the
+  recorder's temporary files. `CORE_OVERRIDE` is described above.
+- The script restarts the pod `rs-flowstate-ros-bridge-0`, starts a virtual
+  display `:99`, waits 60 s for RViz to load the meshes, and connects to the
+  Zenoh router at `tcp/127.0.0.1:17447`. It runs `omts_app` against whatever
+  the cluster has deployed, so deploy with `--operation_mode=sim` (a solution
+  deployed in `real` mode would move the physical robot).
+- Duration, measured on 16 December 2026 on the development machine
+  (wall-clock, including the start of the application): 146.2 s for the grid
+  cycle and 169.3 s for the vision-guided cycle, plus the 60 s RViz start. The
+  script prints `- result: success` and the wall time when the cycle ended
+  well, and then the listing of the MP4 file.
 
 ### 5. Testing and developer tools
 

@@ -127,6 +127,7 @@ When tasked with creating, modifying, or executing an Intrinsic Core application
    * Run automated validation (`bazel test //tests/...`; avoid bare `bazel test //...` without `--build_tests_only`, which also builds the full `//:omts_solution` container image layers).
    * Format and lint changed files (`./tools/format.sh` and `./tools/lint.sh`).
    * Reset world state if required (`inctl world reset --address localhost:17080`).
+ * Before a command goes into documentation, run it (or its `--help`) and check each prerequisite against the script that needs it.
 
 For detailed workflows and CLI command syntax, refer to the relevant skill in [`.agents/skills/`](.agents/skills/).
 
